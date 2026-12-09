@@ -1,0 +1,26 @@
+
+services:
+  # Контейнер с Телеграм-ботом
+  bot:
+    build: .
+    container_name: helpdesk_bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./backups:/app/backups
+    command: python -m bot.main
+
+  # Контейнер с Веб-панелью (FastAPI)
+  web:
+    build: .
+    container_name: helpdesk_web
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "8000:8000"
+    command: uvicorn web.main:app --host 0.0.0.0 --port 8000
