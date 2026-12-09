@@ -10,7 +10,7 @@ def main_menu_kb() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="📅 Записаться на занятие")],
-            [KeyboardButton(text="📋 Мои записи")], # <-- Новая кнопка
+            [KeyboardButton(text="📋 Мои записи")],
             [KeyboardButton(text="❓ Задать вопрос")],
             [KeyboardButton(text="👤 Связаться с оператором")],
             [KeyboardButton(text="🧹 Удалить мои данные")],
@@ -19,8 +19,24 @@ def main_menu_kb() -> ReplyKeyboardMarkup:
         input_field_placeholder="Выберите действие в меню..."
     )
 
+def faq_suggestions_kb(faqs: list) -> InlineKeyboardMarkup:
+    """Кнопки с частыми вопросами для нераспознанных сообщений."""
+    rows = []
+    for item in faqs:
+        title = item.keywords.split(",")[0].strip().capitalize()
+        rows.append([InlineKeyboardButton(text=title, callback_data=f"faq_ans:{item.id}")])
+    
+    rows.append([InlineKeyboardButton(text="👤 Связаться с оператором", callback_data="go_to_operator")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+def faq_answer_kb() -> InlineKeyboardMarkup:
+    """Кнопки для экрана с ответом на вопрос."""
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⬅️ Назад к вопросам", callback_data="back_to_faqs")],
+        [InlineKeyboardButton(text="🏠 В главное меню", callback_data="faq_home")]
+    ])
+
 def my_bookings_kb(bookings) -> InlineKeyboardMarkup:
-    """Клавиатура со списком записей пользователя для отмены."""
     rows = []
     for b in bookings:
         date_str = b.slot.date.strftime("%d.%m")
@@ -31,8 +47,6 @@ def my_bookings_kb(bookings) -> InlineKeyboardMarkup:
         )])
     rows.append([InlineKeyboardButton(text="🏠 В главное меню", callback_data="booking:cancel")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
-
-# ... (остальные функции dates_kb, slots_kb, name_kb, phone_reply_kb, confirm_kb остаются без изменений)
 
 def dates_kb(dates: list[date]) -> InlineKeyboardMarkup:
     rows = []
@@ -68,7 +82,10 @@ def phone_reply_kb() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
             [KeyboardButton(text="📱 Поделиться контактом", request_contact=True)],
-            [KeyboardButton(text="⬅️ Назад"), KeyboardButton(text="🏠 В главное меню")]
+            [
+                KeyboardButton(text="⬅️ Назад"),
+                KeyboardButton(text="🏠 В главное меню")
+            ]
         ],
         resize_keyboard=True,
         one_time_keyboard=False
