@@ -30,7 +30,7 @@ ADMIN_PASSWORD — пароль для входа в веб-панель
 
 3. Запустите контейнеры:
    ```bash
-  docker-compose up -d
+   docker-compose up -d
 
 4. Готово!
 - Бот начнет работать в Telegram.
