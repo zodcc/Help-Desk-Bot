@@ -20,7 +20,6 @@ Telegram-бот для автоматизации записи на заняти
    ```bash
    git clone https://github.com/ваш_никнейм/Help-Desk-Bot.git
    cd Help-Desk-Bot
-  ```
 
 2. Создайте файл .env (скопируйте из .env.example) и заполните переменные:
 
@@ -33,7 +32,7 @@ ADMIN_PASSWORD — пароль для входа в веб-панель
    ```bash
   docker-compose up -d
   ```
-ст
+
 4. Готово!
 - Бот начнет работать в Telegram.
 - Веб-панель будет доступна по адресу: http://localhost:8000
