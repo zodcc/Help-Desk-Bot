@@ -1,26 +1,25 @@
 from aiogram import F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
+from aiogram.enums import ChatType
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bot.database.models import User, Booking, BookingStatus
+from bot.database.models import Booking, BookingStatus
 from bot.services.user_service import get_or_create_user
 
 router = Router()
 
-@router.message(F.text == "🧹 Удалить мои данные")
+@router.message(F.text == "🧹 Удалить мои данные", F.chat.type == ChatType.PRIVATE)
 async def delete_personal_data(message: Message, state: FSMContext, session: AsyncSession) -> None:
     await state.clear()
     user = await get_or_create_user(session, message.from_user)
 
-    # 1. Анонимизируем пользователя (очищаем личные данные)
     user.full_name = "Анонимный пользователь"
     user.phone = None
     user.username = None
     user.consent_given = False
     
-    # 2. Отменяем все его активные записи
     await session.execute(
         update(Booking)
         .where(Booking.user_id == user.id, Booking.status == BookingStatus.CONFIRMED)
@@ -28,8 +27,4 @@ async def delete_personal_data(message: Message, state: FSMContext, session: Asy
     )
     
     await session.commit()
-    
-    await message.answer(
-        "🧹 <b>Ваши персональные данные удалены.</b>\n\n"
-        "Мы стерли ваше имя и номер телефона из нашей базы, а также отменили все активные записи."
-    )
+    await message.answer("🧹 <b>Ваши персональные данные удалены.</b>\n\nМы стерли имя, телефон и отменили активные записи.")

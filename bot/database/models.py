@@ -3,7 +3,7 @@ from datetime import datetime, time as time_type
 from enum import Enum as PyEnum
 
 from sqlalchemy import (
-    BigInteger, Boolean, Date, DateTime, ForeignKey, String, Text, Time,
+    BigInteger, Boolean, Date, DateTime, ForeignKey, String, Text, Time, Integer
 )
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -13,15 +13,16 @@ class Base(DeclarativeBase):
     pass
 
 
-# Перечисления для строгой типизации
 class UserRole(str, PyEnum):
     CLIENT = "client"
     OPERATOR = "operator"
     ADMIN = "admin"
 
+
 class DialogStatus(str, PyEnum):
     OPEN = "open"
     CLOSED = "closed"
+
 
 class BookingStatus(str, PyEnum):
     PENDING = "pending"
@@ -48,7 +49,7 @@ class FAQ(Base):
     __tablename__ = "faq"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    keywords: Mapped[str] = mapped_column(String(255))  # Например: "цена,стоимость"
+    keywords: Mapped[str] = mapped_column(String(255))
     answer: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(
@@ -62,7 +63,8 @@ class Slot(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     date: Mapped[date_type] = mapped_column(Date, index=True)
     time: Mapped[time_type] = mapped_column(Time)
-    is_booked: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    max_seats: Mapped[int] = mapped_column(Integer, default=5)
+    booked_seats: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class Booking(Base):
@@ -98,6 +100,21 @@ class Message(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     dialog_id: Mapped[int] = mapped_column(ForeignKey("dialogs.id", ondelete="CASCADE"))
-    sender_type: Mapped[str] = mapped_column(String(16))  # client | operator | bot
+    sender_type: Mapped[str] = mapped_column(String(16))
     text: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class PromoCode(Base):
+    __tablename__ = "promocodes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    discount_percent: Mapped[int] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+class CannedResponse(Base):
+    __tablename__ = "canned_responses"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    text: Mapped[str] = mapped_column(Text)       # Текст, который получит клиент

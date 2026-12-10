@@ -23,32 +23,35 @@ async def main() -> None:
     )
     dp = Dispatcher()
 
-    # 1. Антиспам
     dp.update.middleware(ThrottlingMiddleware(rate_limit=1.0))
-    
-    # 2. База данных
     dp.update.middleware(DBSessionMiddleware())
 
-    # 3. Роутеры
     dp.include_router(start.router)
     dp.include_router(booking.router)
     dp.include_router(operator.router)
     dp.include_router(personal_data.router)
     dp.include_router(admin.router)
     dp.include_router(faq.router)
-    
-    # 4. Обработчик ошибок
     dp.include_router(errors.router)
 
-    # 5. Бэкапы
     asyncio.create_task(backup_scheduler())
 
-    await bot.delete_webhook(drop_pending_updates=True)
-    logging.info("HelpDeskBot запущен! (Этап 7: Надёжность завершена)")
-    await dp.start_polling(bot)
+    print("⏳ Подключение к Telegram...")
+    try:
+        await bot.delete_webhook(drop_pending_updates=True)
+        print("✅ Связь с Telegram установлена.")
+        
+        logging.info("🚀 HelpDeskBot запущен! (Этап 9)")
+        await dp.start_polling(bot)
+    except Exception as e:
+        print(f"❌ ОШИБКА ПРИ ЗАПУСКЕ: {e}")
+    finally:
+        print("⏳ Закрываем сессию...")
+        await bot.session.close()
+        print("✅ Сессия закрыта.")
 
 if __name__ == "__main__":
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
-        print("Бот остановлен.")
+        print("\nБот остановлен вручную.")

@@ -11,7 +11,7 @@ async def get_available_dates(session: AsyncSession, days: int = 7) -> list[date
         .where(
             Slot.date > today,
             Slot.date <= today + timedelta(days=days),
-            Slot.is_booked.is_(False)
+            Slot.booked_seats < Slot.max_seats
         )
         .distinct()
         .order_by(Slot.date)
@@ -21,30 +21,40 @@ async def get_available_dates(session: AsyncSession, days: int = 7) -> list[date
 async def get_free_slots_for_date(session: AsyncSession, d: date_type) -> list[Slot]:
     result = await session.execute(
         select(Slot)
-        .where(Slot.date == d, Slot.is_booked.is_(False))
+        .where(Slot.date == d, Slot.booked_seats < Slot.max_seats)
         .order_by(Slot.time)
     )
     return list(result.scalars())
 
-async def book_slot(session: AsyncSession, user_id: int, slot_id: int) -> Booking | None:
+async def book_slot(session: AsyncSession, user_id: int, slot_id: int) -> tuple[Booking | None, str]:
+    # 1. Проверяем, не записан ли уже этот пользователь на этот слот
+    existing = await session.execute(
+        select(Booking).where(
+            Booking.user_id == user_id,
+            Booking.slot_id == slot_id,
+            Booking.status == BookingStatus.CONFIRMED
+        )
+    )
+    if existing.scalar_one_or_none():
+        return None, "already_booked"
+
+    # 2. Атомарно занимаем место (если есть)
     result = await session.execute(
         update(Slot)
-        .where(Slot.id == slot_id, Slot.is_booked.is_(False))
-        .values(is_booked=True)
+        .where(Slot.id == slot_id, Slot.booked_seats < Slot.max_seats)
+        .values(booked_seats=Slot.booked_seats + 1)
     )
     if result.rowcount == 0:
-        return None 
+        return None, "no_seats"
 
+    # 3. Создаем запись
     booking = Booking(user_id=user_id, slot_id=slot_id, status=BookingStatus.CONFIRMED)
     session.add(booking)
     await session.commit()
     await session.refresh(booking)
-    return booking
-
-# --- НОВЫЕ ФУНКЦИИ ДЛЯ КЛИЕНТА ---
+    return booking, "success"
 
 async def get_user_bookings(session: AsyncSession, user_id: int) -> list[Booking]:
-    """Получает все активные записи пользователя."""
     result = await session.execute(
         select(Booking)
         .options(joinedload(Booking.slot))
@@ -54,14 +64,12 @@ async def get_user_bookings(session: AsyncSession, user_id: int) -> list[Booking
     return list(result.scalars().all())
 
 async def cancel_client_booking(session: AsyncSession, booking_id: int, user_id: int) -> bool:
-    """Отменяет запись клиента и освобождает слот."""
     booking = await session.get(Booking, booking_id)
-    # Проверяем, что запись принадлежит этому пользователю и она активна
     if booking and booking.user_id == user_id and booking.status == BookingStatus.CONFIRMED:
         booking.status = BookingStatus.CANCELLED
         slot = await session.get(Slot, booking.slot_id)
-        if slot:
-            slot.is_booked = False
+        if slot and slot.booked_seats > 0:
+            slot.booked_seats -= 1
         await session.commit()
         return True
     return False

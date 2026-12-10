@@ -19,8 +19,8 @@ def main_menu_kb() -> ReplyKeyboardMarkup:
         input_field_placeholder="Выберите действие в меню..."
     )
 
+# --- КЛАВИАТУРЫ ДЛЯ FAQ ---
 def faq_suggestions_kb(faqs: list) -> InlineKeyboardMarkup:
-    """Кнопки с частыми вопросами для нераспознанных сообщений."""
     rows = []
     for item in faqs:
         title = item.keywords.split(",")[0].strip().capitalize()
@@ -30,10 +30,19 @@ def faq_suggestions_kb(faqs: list) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 def faq_answer_kb() -> InlineKeyboardMarkup:
-    """Кнопки для экрана с ответом на вопрос."""
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="⬅️ Назад к вопросам", callback_data="back_to_faqs")],
         [InlineKeyboardButton(text="🏠 В главное меню", callback_data="faq_home")]
+    ])
+
+# --- КЛАВИАТУРЫ ДЛЯ ЗАПИСИ ---
+def promo_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="⏭ Пропустить", callback_data="promo:skip")],
+        [
+            InlineKeyboardButton(text="⬅️ Назад", callback_data="booking:back_to_slots"),
+            InlineKeyboardButton(text="🏠 В главное меню", callback_data="booking:cancel")
+        ]
     ])
 
 def my_bookings_kb(bookings) -> InlineKeyboardMarkup:
