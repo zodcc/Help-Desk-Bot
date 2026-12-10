@@ -33,7 +33,7 @@ async def answer_faq(message: Message, session: AsyncSession) -> None:
         if faqs:
             await message.answer("Я не совсем понял ваш вопрос 🤔\n\nВозможно, вы искали это:", reply_markup=faq_suggestions_kb(faqs))
         else:
-            await message.answer("К сожалению, я не нашел ответа.")
+            await message.answer("К сожалению, я не нашел ответа. Нажмите «👤 Связаться с оператором».", reply_markup=main_menu_kb())
 
 @router.callback_query(F.data.startswith("faq_ans:"))
 async def show_faq_answer(call: CallbackQuery, session: AsyncSession):
