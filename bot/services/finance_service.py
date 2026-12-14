@@ -20,6 +20,13 @@ DEFAULT_SETTINGS = {
     "insurance_ip": "0",
     "tax_manual_override": "",
     "tax_advance_paid": "0",
+    # Новые настройки
+    "entity_type": "ip",                 # ip | ooo
+    "region": "",
+    "vat_enabled": "0",                  # 0/1
+    "vat_rate": "20",
+    "patent_period_start": "",           # YYYY-MM-DD
+    "patent_period_end": "",             # YYYY-MM-DD
 }
 
 
@@ -146,16 +153,34 @@ async def get_financial_summary(
 
         total_expenses += expense.amount
 
+    # --- Форма собственности и страховые взносы ---
+    entity_type = settings.get("entity_type", "ip")
     has_employees = settings.get("has_employees", "0") == "1"
     ins_emp = float(settings.get("insurance_employees", "0") or 0)
     ins_ip = float(settings.get("insurance_ip", "0") or 0)
-    insurance_total = ins_emp + ins_ip
 
+    if entity_type == "ooo":
+        insurance_total = ins_emp  # у ООО нет взносов ИП за себя
+    else:
+        insurance_total = ins_emp + ins_ip
+
+    # --- НДС ---
+    vat_enabled = settings.get("vat_enabled", "0") == "1"
+    vat_rate = float(settings.get("vat_rate", "20") or 20)
+    vat_amount = 0.0
+    if vat_enabled and vat_rate > 0:
+        # НДС включён в цену: выделяем из выручки
+        vat_amount = net_revenue * vat_rate / (100.0 + vat_rate)
+
+    # --- Налоговый режим ---
     tax_regime = settings.get("tax_regime", "usn_income")
     tax_rate = float(settings.get("tax_rate", "6") or 6)
     patent_amount = float(settings.get("tax_patent_amount", "0") or 0)
     tax_manual = settings.get("tax_manual_override", "").strip()
     tax_advance_paid = float(settings.get("tax_advance_paid", "0") or 0)
+
+    patent_start_str = settings.get("patent_period_start", "").strip()
+    patent_end_str = settings.get("patent_period_end", "").strip()
 
     tax_warning = ""
     tax_auto_calculated = True
@@ -168,20 +193,44 @@ async def get_financial_summary(
             max_reduction = calculated_tax * (0.5 if has_employees else 1.0)
             reduction = min(insurance_total, max_reduction)
             calculated_tax = max(0.0, calculated_tax - reduction)
+
         elif tax_regime == "usn_profit":
             tax_base = max(0.0, net_revenue - total_expenses)
             calculated_tax = tax_base * (tax_rate / 100.0)
+
         elif tax_regime == "patent":
-            calculated_tax = patent_amount
             if patent_amount == 0:
+                calculated_tax = 0.0
                 tax_warning = "⚠️ Стоимость патента не указана в настройках."
                 tax_auto_calculated = False
+            else:
+                # Если задан период действия патента — считаем пропорционально пересечению
+                if patent_start_str and patent_end_str:
+                    try:
+                        p_start = date.fromisoformat(patent_start_str)
+                        p_end = date.fromisoformat(patent_end_str)
+                    except ValueError:
+                        p_start = p_end = None
+                    if p_start and p_end and p_end >= p_start:
+                        inter_start = max(start_date, p_start)
+                        inter_end = min(end_date, p_end)
+                        if inter_start <= inter_end:
+                            inter_days = (inter_end - inter_start).days + 1
+                            total_days = (p_end - p_start).days + 1
+                            calculated_tax = patent_amount * inter_days / total_days
+                        else:
+                            calculated_tax = 0.0
+                            tax_warning = "⚠️ Период патента не пересекается с выбранным периодом."
+                    else:
+                        calculated_tax = patent_amount
+                else:
+                    calculated_tax = patent_amount
         else:
             calculated_tax = 0.0
             tax_warning = "⚠️ Неизвестный налоговый режим."
             tax_auto_calculated = False
 
-    tax_to_pay = max(0.0, calculated_tax - tax_advance_paid)
+    tax_to_pay = max(0.0, calculated_tax - tax_advance_paid) + vat_amount
     net_profit = net_revenue - total_expenses - tax_to_pay - insurance_total
     profitability = (net_profit / net_revenue * 100.0) if net_revenue > 0 else 0.0
 
@@ -215,6 +264,9 @@ async def get_financial_summary(
         "calculated_tax": round(calculated_tax, 2),
         "tax_advance_paid": round(tax_advance_paid, 2),
         "tax_to_pay": round(tax_to_pay, 2),
+        "vat_amount": round(vat_amount, 2),
+        "vat_enabled": vat_enabled,
+        "vat_rate": vat_rate,
         "insurance_total": round(insurance_total, 2),
         "tax_warning": tax_warning,
         "tax_auto_calculated": tax_auto_calculated,
@@ -223,6 +275,10 @@ async def get_financial_summary(
         "actual_cash_flow": round(actual_cash_flow, 2),
         "break_even_classes": break_even_classes,
         "marginal_income": round(marginal_income, 2),
+        "entity_type": entity_type,
+        "region": settings.get("region", ""),
+        "patent_period_start": patent_start_str,
+        "patent_period_end": patent_end_str,
     }
 
 
@@ -271,3 +327,60 @@ async def set_financial_plan(
             planned_classes=planned_classes
         ))
     await session.commit()
+
+
+async def get_daily_revenue(session: AsyncSession, start_date: date, end_date: date) -> list[dict]:
+    bookings_query = (
+        select(Booking, Slot)
+        .join(Slot, Booking.slot_id == Slot.id)
+        .where(Slot.date >= start_date, Slot.date <= end_date)
+    )
+    bookings_res = await session.execute(bookings_query)
+    bookings_rows = bookings_res.all()
+
+    daily: dict[str, float] = {}
+    cur = start_date
+    while cur <= end_date:
+        daily[cur.isoformat()] = 0.0
+        cur += timedelta(days=1)
+
+    for booking, slot in bookings_rows:
+        if booking.payment_status == PaymentStatus.UNPAID:
+            continue
+        if booking.amount_paid <= 0:
+            continue
+        if booking.payment_status == PaymentStatus.REFUNDED:
+            continue
+        key = slot.date.isoformat()
+        daily[key] = daily.get(key, 0.0) + booking.amount_paid
+
+    return [{"date": k, "revenue": round(v, 2)} for k, v in sorted(daily.items())]
+
+
+async def get_month_comparison(session: AsyncSession) -> dict:
+    today = date.today()
+    first_this = today.replace(day=1)
+    last_prev = first_this - timedelta(days=1)
+    first_prev = last_prev.replace(day=1)
+
+    last_this_day = monthrange(today.year, today.month)[1]
+    last_this = today.replace(day=last_this_day)
+
+    cur_summary = await get_financial_summary(session, first_this, last_this)
+    prev_summary = await get_financial_summary(session, first_prev, last_prev)
+
+    def calc_change(cur: float, prev: float):
+        if prev == 0:
+            return None if cur == 0 else 100.0
+        return round((cur - prev) / abs(prev) * 100.0, 1)
+
+    return {
+        "current_month": first_this.strftime("%Y-%m"),
+        "previous_month": first_prev.strftime("%Y-%m"),
+        "current": cur_summary,
+        "previous": prev_summary,
+        "revenue_change": calc_change(cur_summary["revenue"], prev_summary["revenue"]),
+        "expenses_change": calc_change(cur_summary["total_expenses"], prev_summary["total_expenses"]),
+        "profit_change": calc_change(cur_summary["net_profit"], prev_summary["net_profit"]),
+        "classes_change": calc_change(cur_summary["paid_classes_count"], prev_summary["paid_classes_count"]),
+    }

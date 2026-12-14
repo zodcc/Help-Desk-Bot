@@ -139,7 +139,16 @@ async def finance_page(
         "expenses": [round(m["expenses"], 2) for m in monthly],
         "profit": [round(m["net_profit"], 2) for m in monthly],
         "planned_revenue": [round(m["planned_revenue"], 2) for m in monthly],
+        "paid_classes": [m["paid_classes"] for m in monthly],
     }, ensure_ascii=False)
+
+    daily_revenue = await fin.get_daily_revenue(db, s_date, e_date)
+    daily_json = json.dumps({
+        "labels": [d["date"][5:] for d in daily_revenue],
+        "revenue": [d["revenue"] for d in daily_revenue],
+    }, ensure_ascii=False)
+
+    month_comparison = await fin.get_month_comparison(db)
 
     cat_totals = {}
     for e in expenses_list:
@@ -166,6 +175,8 @@ async def finance_page(
             "today": _date.today().isoformat(),
             "default_price": float(settings_dict.get("default_price", "1500") or 1500),
             "monthly_json": monthly_json,
+            "daily_json": daily_json,
+            "month_comparison": month_comparison,
             "category_json": category_json,
             "chart_year": chart_year,
             "edit_expense": edit_expense,
@@ -285,6 +296,8 @@ async def finance_save_settings(request: Request, db: AsyncSession = Depends(get
         "default_price", "tax_regime", "tax_rate", "tax_patent_amount",
         "has_employees", "insurance_employees", "insurance_ip",
         "tax_manual_override", "tax_advance_paid",
+        "entity_type", "region", "vat_enabled", "vat_rate",
+        "patent_period_start", "patent_period_end",
     ]
     for k in keys:
         if k in form:
