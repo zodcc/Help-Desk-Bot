@@ -249,3 +249,21 @@ async def delete_canned(item_id: int, db: AsyncSession = Depends(get_db)):
 
 from web.finance_routes import router as finance_router
 app.include_router(finance_router)
+
+
+@app.post("/promos/toggle/{promo_id}")
+async def toggle_promo(promo_id: int, db: AsyncSession = Depends(get_db)):
+    promo = await db.get(PromoCode, promo_id)
+    if promo:
+        promo.is_active = not promo.is_active
+        await db.commit()
+    return RedirectResponse(url="/promos", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@app.post("/promos/toggle/{promo_id}")
+async def toggle_promo(promo_id: int, db: AsyncSession = Depends(get_db)):
+    promo = await db.get(PromoCode, promo_id)
+    if promo:
+        promo.is_active = not promo.is_active
+        await db.commit()
+    return RedirectResponse(url="/promos", status_code=status.HTTP_303_SEE_OTHER)
