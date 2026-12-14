@@ -26,7 +26,7 @@
             <p style="color: #2ecc71;">{{ bookings_count }}</p>
         </div>
         <div class="stat-card">
-            <h3>💰 Общая прибыль (оценка)</h3>
+            <h3>💰 Общая выручка (оплачено)</h3>
             <p style="color: #f1c40f;">{{ total_revenue }} ₽</p>
         </div>
     </div>
@@ -48,7 +48,7 @@
                     <tr>
                         <td><b>{{ row.month_name }}</b></td>
                         <td>{{ row.count }}</td>
-                        <td style="color: #2ecc71; font-weight: bold;">{{ row.revenue }} ₽</td>
+                        <td style="color: #2ecc71; font-weight: bold;">{{ row.profit }} ₽</td>
                     </tr>
                     {% else %}
                     <tr><td colspan="3" style="text-align: center; color: #95a5a6;">Пока нет данных</td></tr>

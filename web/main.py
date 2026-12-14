@@ -12,8 +12,9 @@ from bot.config import settings
 from bot.database.session import async_session
 # ИМПОРТИРУЕМ ВСЕ МОДЕЛИ
 from bot.database.models import (
-    User, Booking, Slot, BookingStatus, FAQ, PromoCode, CannedResponse
+    User, Booking, Slot, BookingStatus, PaymentStatus, FAQ, PromoCode, CannedResponse
 )
+from bot.services import finance_service as fin
 from web.auth import create_access_token
 
 app = FastAPI(title="HelpDeskBot Admin Panel")
@@ -61,34 +62,57 @@ async def logout():
 @app.get("/dashboard", response_class=HTMLResponse)
 async def dashboard(request: Request, db: AsyncSession = Depends(get_db)):
     token = request.cookies.get("access_token")
-    if not token: return RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
-    
-    PRICE = 1500
-    users_count = await db.scalar(select(func.count()).select_from(User))
-    bookings_count = await db.scalar(select(func.count()).select_from(Booking).where(Booking.status == BookingStatus.CONFIRMED))
-    total_revenue = (bookings_count or 0) * PRICE
+    if not token:
+        return RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
 
-    month_query = (
-        select(func.strftime('%m', Slot.date).label('month'), func.count(Booking.id).label('count'))
-        .join(Slot, Booking.slot_id == Slot.id)
-        .where(Booking.status == BookingStatus.CONFIRMED)
-        .group_by('month').order_by('month')
+    await fin.ensure_default_settings(db)
+
+    users_count = await db.scalar(select(func.count()).select_from(User))
+    bookings_count = await db.scalar(
+        select(func.count()).select_from(Booking).where(Booking.status == BookingStatus.CONFIRMED)
     )
-    month_result = await db.execute(month_query)
-    months_ru = {"01": "Январь", "02": "Февраль", "03": "Март", "04": "Апрель", "05": "Май", "06": "Июнь", "07": "Июль", "08": "Август", "09": "Сентябрь", "10": "Октябрь", "11": "Ноябрь", "12": "Декабрь"}
-    monthly_stats = [{"month_name": months_ru.get(row.month, row.month), "count": row.count, "revenue": row.count * PRICE} for row in month_result]
+
+    # Фактическая выручка за всё время: оплаченные и частично оплаченные (без возвратов)
+    total_revenue = await db.scalar(
+        select(func.coalesce(func.sum(Booking.amount_paid), 0.0)).where(
+            Booking.payment_status.in_([PaymentStatus.PAID, PaymentStatus.PARTIAL])
+        )
+    )
+
+    year_now = datetime.now().year
+    dynamics = await fin.get_monthly_dynamics(db, year_now)
+    months_ru = {
+        "01": "Январь", "02": "Февраль", "03": "Март", "04": "Апрель",
+        "05": "Май", "06": "Июнь", "07": "Июль", "08": "Август",
+        "09": "Сентябрь", "10": "Октябрь", "11": "Ноябрь", "12": "Декабрь",
+    }
+    monthly_stats = []
+    for m in dynamics:
+        month_num = m["month"][5:7]
+        monthly_stats.append({
+            "month": m["month"],
+            "month_name": months_ru.get(month_num, m["month"]),
+            "count": m["paid_classes"],
+            "revenue": m["revenue"],
+            "profit": m["net_profit"],
+        })
 
     top_clients_query = (
-        select(User.full_name, User.phone, func.count(Booking.id).label('bookings_count'))
+        select(User.full_name, User.phone, func.count(Booking.id).label("bookings_count"))
         .join(Booking, User.id == Booking.user_id)
         .where(Booking.status == BookingStatus.CONFIRMED)
-        .group_by(User.id).order_by(func.count(Booking.id).desc()).limit(5)
+        .group_by(User.id)
+        .order_by(func.count(Booking.id).desc())
+        .limit(5)
     )
     clients_result = await db.execute(top_clients_query)
 
     return templates.TemplateResponse(request=request, name="dashboard.html", context={
-        "users_count": users_count or 0, "bookings_count": bookings_count or 0,
-        "total_revenue": total_revenue, "monthly_stats": monthly_stats, "top_clients": clients_result.all()
+        "users_count": users_count or 0,
+        "bookings_count": bookings_count or 0,
+        "total_revenue": round(float(total_revenue or 0), 2),
+        "monthly_stats": monthly_stats,
+        "top_clients": clients_result.all(),
     })
 
 # ==========================================
