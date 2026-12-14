@@ -245,3 +245,7 @@ async def delete_canned(item_id: int, db: AsyncSession = Depends(get_db)):
         await db.delete(item)
         await db.commit()
     return RedirectResponse(url="/canned", status_code=status.HTTP_303_SEE_OTHER)
+
+
+from web.finance_routes import router as finance_router
+app.include_router(finance_router)

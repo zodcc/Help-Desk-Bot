@@ -1,0 +1,364 @@
+{% extends "admin_base.html" %}
+
+{% block content %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+    .fin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-bottom: 20px; }
+    .fin-card { background: white; padding: 18px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.08); }
+    .fin-card .label { font-size: 12px; color: #7f8c8d; margin-bottom: 6px; }
+    .fin-card .value { font-size: 24px; font-weight: bold; color: #2c3e50; }
+    .fin-card.green .value { color: #27ae60; }
+    .fin-card.red .value { color: #e74c3c; }
+    .fin-card.blue .value { color: #2980b9; }
+    .fin-card.orange .value { color: #d35400; }
+    .panel { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.08); margin-bottom: 20px; }
+    .panel h3 { margin-top: 0; color: #2c3e50; }
+    .period-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+    .period-bar a { padding: 8px 14px; background: white; border-radius: 6px; text-decoration: none; color: #2c3e50; box-shadow: 0 1px 3px rgba(0,0,0,0.1); font-size: 14px; }
+    .period-bar a.active { background: #3498db; color: white; }
+    table.fin-table { width: 100%; border-collapse: collapse; }
+    table.fin-table th, table.fin-table td { padding: 10px; border-bottom: 1px solid #eee; text-align: left; font-size: 14px; }
+    table.fin-table th { background: #f8f9fa; color: #555; }
+    .badge-green { background:#e8f5e9; color:#2e7d32; padding:3px 8px; border-radius:4px; font-size:12px; }
+    .badge-red { background:#ffebee; color:#c62828; padding:3px 8px; border-radius:4px; font-size:12px; }
+    .form-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+    .form-row > div { display: flex; flex-direction: column; }
+    .form-row label { font-size: 12px; color: #7f8c8d; margin-bottom: 4px; }
+    .form-row input, .form-row select { padding: 8px; border: 1px solid #ccc; border-radius: 4px; }
+    .btn { padding: 8px 14px; border: none; border-radius: 4px; color: white; cursor: pointer; background: #3498db; text-decoration: none; display: inline-block; }
+    .btn-green { background: #27ae60; }
+    .btn-red { background: #e74c3c; }
+    .btn-orange { background: #e67e22; }
+    .two-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 900px) { .two-cols { grid-template-columns: 1fr; } }
+    .warn-box { background: #fff3cd; color: #856404; padding: 10px; border-radius: 6px; margin-bottom: 15px; font-size: 14px; }
+</style>
+
+<h2 class="page-title">💰 Финансы</h2>
+
+{% if summary.tax_warning %}
+<div class="warn-box">{{ summary.tax_warning }}</div>
+{% endif %}
+
+<div class="period-bar">
+    <a href="/finance?period=today" class="{% if period == 'today' %}active{% endif %}">Сегодня</a>
+    <a href="/finance?period=week" class="{% if period == 'week' %}active{% endif %}">Неделя</a>
+    <a href="/finance?period=month" class="{% if period == 'month' %}active{% endif %}">Текущий месяц</a>
+    <a href="/finance?period=prev_month" class="{% if period == 'prev_month' %}active{% endif %}">Предыдущий месяц</a>
+    <a href="/finance?period=year" class="{% if period == 'year' %}active{% endif %}">Год</a>
+    <form method="get" action="/finance" style="display:flex; gap:6px; align-items:center; margin:0;">
+        <input type="hidden" name="period" value="custom">
+        <input type="date" name="start" value="{{ summary.period.start }}" style="padding:6px; border:1px solid #ccc; border-radius:4px;">
+        <span>—</span>
+        <input type="date" name="end" value="{{ summary.period.end }}" style="padding:6px; border:1px solid #ccc; border-radius:4px;">
+        <button type="submit" class="btn" style="padding:6px 10px;">Показать</button>
+    </form>
+</div>
+
+<div class="fin-grid">
+    <div class="fin-card blue">
+        <div class="label">Общая выручка</div>
+        <div class="value">{{ "%.0f"|format(summary.revenue) }} ₽</div>
+        <div style="font-size:12px; color:#95a5a6; margin-top:4px;">Возвраты: {{ "%.0f"|format(summary.refunds) }} ₽</div>
+    </div>
+    <div class="fin-card orange">
+        <div class="label">Все расходы</div>
+        <div class="value">{{ "%.0f"|format(summary.total_expenses) }} ₽</div>
+        <div style="font-size:12px; color:#95a5a6; margin-top:4px;">Долг: {{ "%.0f"|format(summary.unpaid_debt) }} ₽</div>
+    </div>
+    <div class="fin-card red">
+        <div class="label">Налоги к уплате</div>
+        <div class="value">{{ "%.0f"|format(summary.tax_to_pay) }} ₽</div>
+        <div style="font-size:12px; color:#95a5a6; margin-top:4px;">Взносы: {{ "%.0f"|format(summary.insurance_total) }} ₽</div>
+    </div>
+    <div class="fin-card green">
+        <div class="label">Чистая прибыль</div>
+        <div class="value">{{ "%.0f"|format(summary.net_profit) }} ₽</div>
+        <div style="font-size:12px; color:#95a5a6; margin-top:4px;">Cash-flow: {{ "%.0f"|format(summary.actual_cash_flow) }} ₽</div>
+    </div>
+    <div class="fin-card">
+        <div class="label">Рентабельность</div>
+        <div class="value">{{ "%.1f"|format(summary.profitability) }} %</div>
+    </div>
+    <div class="fin-card">
+        <div class="label">Оплачено занятий</div>
+        <div class="value">{{ summary.paid_classes_count }}</div>
+        <div style="font-size:12px; color:#95a5a6; margin-top:4px;">
+            Точка безубыточности: {% if summary.break_even_classes is not none %}{{ summary.break_even_classes }} зап.{% else %}—{% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="two-cols">
+    <div class="panel">
+        <h3>📊 Динамика по месяцам ({{ chart_year }})</h3>
+        <canvas id="monthlyChart" height="160"></canvas>
+    </div>
+    <div class="panel">
+        <h3>🧾 Расходы по категориям за период</h3>
+        <canvas id="categoryChart" height="160"></canvas>
+    </div>
+</div>
+
+<div class="panel">
+    <h3>{% if edit_expense %}✏️ Редактировать расход #{{ edit_expense.id }}{% else %}➕ Добавить расход{% endif %}</h3>
+    <form method="post"
+          action="{% if edit_expense %}/finance/expenses/edit/{{ edit_expense.id }}{% else %}/finance/expenses/add{% endif %}"
+          enctype="multipart/form-data"
+          class="form-row">
+        <div style="flex:2;">
+            <label>Название</label>
+            <input type="text" name="name" required placeholder="Аренда за декабрь"
+                   value="{{ edit_expense.name if edit_expense else '' }}">
+        </div>
+        <div style="flex:2;">
+            <label>Категория</label>
+            <select name="category_id" required>
+                {% for c in categories %}
+                <option value="{{ c.id }}" {% if edit_expense and edit_expense.category_id == c.id %}selected{% endif %}>
+                    {{ c.name }} ({{ c.type.value }})
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div style="flex:1;">
+            <label>Сумма, ₽</label>
+            <input type="number" step="0.01" name="amount" required
+                   value="{{ edit_expense.amount if edit_expense else '' }}">
+        </div>
+        <div style="flex:1;">
+            <label>Дата</label>
+            <input type="date" name="date" required
+                   value="{{ edit_expense.date.isoformat() if edit_expense else today }}">
+        </div>
+        <div style="flex:1;">
+            <label>Оплачен?</label>
+            <select name="is_paid">
+                <option value="1" {% if not edit_expense or edit_expense.is_paid %}selected{% endif %}>Да</option>
+                <option value="0" {% if edit_expense and not edit_expense.is_paid %}selected{% endif %}>Нет (долг)</option>
+            </select>
+        </div>
+        <div style="flex:1;">
+            <label>Повторяющийся</label>
+            <select name="is_recurring">
+                <option value="0" {% if not edit_expense or not edit_expense.is_recurring %}selected{% endif %}>Нет</option>
+                <option value="1" {% if edit_expense and edit_expense.is_recurring %}selected{% endif %}>Да</option>
+            </select>
+        </div>
+        <div style="flex:2;">
+            <label>Комментарий</label>
+            <input type="text" name="comment" placeholder="Необязательно"
+                   value="{{ edit_expense.comment if edit_expense and edit_expense.comment else '' }}">
+        </div>
+        <div style="flex:2;">
+            <label>Чек / документ (jpg, png, pdf)</label>
+            <input type="file" name="receipt" accept=".jpg,.jpeg,.png,.webp,.pdf">
+        </div>
+        <div style="display:flex; gap:8px; align-items:flex-end;">
+            <button type="submit" class="btn btn-green">{% if edit_expense %}Сохранить{% else %}Добавить{% endif %}</button>
+            {% if edit_expense %}
+            <a href="/finance?period={{ period }}" class="btn" style="background:#95a5a6;">Отмена</a>
+            {% endif %}
+        </div>
+    </form>
+
+    <hr style="margin:15px 0; border:none; border-top:1px solid #eee;">
+
+    <form method="post" action="/finance/categories/add" class="form-row">
+        <div style="flex:2;">
+            <label>Новая категория</label>
+            <input type="text" name="name" required placeholder="Например: Маркетинг">
+        </div>
+        <div style="flex:1;">
+            <label>Тип</label>
+            <select name="type">
+                <option value="FIXED">Постоянные</option>
+                <option value="VARIABLE">Переменные</option>
+                <option value="ONE_TIME">Разовые</option>
+            </select>
+        </div>
+        <div>
+            <button type="submit" class="btn">Создать категорию</button>
+        </div>
+    </form>
+</div>
+
+<div class="panel">
+    <h3>📋 Расходы за период</h3>
+    <table class="fin-table">
+        <thead>
+            <tr><th>Дата</th><th>Название</th><th>Категория</th><th>Сумма</th><th>Статус</th><th>Повтор</th><th></th></tr>
+        </thead>
+        <tbody>
+        {% for e in expenses %}
+            <tr>
+                <td>{{ e.date }}</td>
+                <td>{{ e.name }}{% if e.comment %}<br><small style="color:#95a5a6">{{ e.comment }}</small>{% endif %}</td>
+                <td>{{ e.category.name }}</td>
+                <td>{{ "%.0f"|format(e.amount) }} ₽</td>
+                <td>
+                    {% if e.is_paid %}
+                        <span class="badge-green">Оплачен</span>
+                    {% else %}
+                        <span class="badge-red">Долг</span>
+                    {% endif %}
+                </td>
+                <td>{{ 'Да' if e.is_recurring else '—' }}</td>
+                <td style="white-space:nowrap;">
+                    <a href="/finance?period={{ period }}&edit_id={{ e.id }}" class="btn" style="padding:4px 8px; font-size:12px; background:#3498db;">✏️</a>
+                    {% if e.receipt_path %}
+                    <a href="/finance/receipt/{{ e.id }}" target="_blank" class="btn" style="padding:4px 8px; font-size:12px; background:#9b59b6;">🧾</a>
+                    {% endif %}
+                    <form method="post" action="/finance/expenses/toggle_paid/{{ e.id }}" style="display:inline;">
+                        <button type="submit" class="btn" style="padding:4px 8px; font-size:12px;">{{ 'В долг' if e.is_paid else 'Оплачен' }}</button>
+                    </form>
+                    <form method="post" action="/finance/expenses/delete/{{ e.id }}" style="display:inline;" onsubmit="return confirm('Удалить расход?');">
+                        <button type="submit" class="btn btn-red" style="padding:4px 8px; font-size:12px;">✕</button>
+                    </form>
+                </td>
+            </tr>
+        {% else %}
+            <tr><td colspan="7" style="text-align:center; color:#95a5a6;">Расходов за период нет</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="panel">
+    <h3>💳 Неоплаченные записи клиентов</h3>
+    <table class="fin-table">
+        <thead>
+            <tr><th>ID</th><th>Клиент</th><th>Дата занятия</th><th>Статус оплаты</th><th>Оплачено</th><th>Действие</th></tr>
+        </thead>
+        <tbody>
+        {% for b in unpaid_bookings %}
+            <tr>
+                <td>{{ b.id }}</td>
+                <td>{{ b.user.full_name or 'Аноним' }}</td>
+                <td>{{ b.slot.date }} {{ b.slot.time.strftime('%H:%M') }}</td>
+                <td>{{ b.payment_status.value }}</td>
+                <td>{{ "%.0f"|format(b.amount_paid) }} ₽</td>
+                <td>
+                    <form method="post" action="/finance/booking_pay/{{ b.id }}" class="form-row" style="gap:6px;">
+                        <input type="number" step="0.01" name="amount" value="{{ default_price }}" style="width:100px; padding:4px;">
+                        <button type="submit" class="btn btn-green" style="padding:4px 8px; font-size:12px;">Оплачено</button>
+                    </form>
+                </td>
+            </tr>
+        {% else %}
+            <tr><td colspan="6" style="text-align:center; color:#95a5a6;">Неоплаченных записей нет</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="two-cols">
+    <div class="panel">
+        <h3>⚙️ Настройки налогов и цены</h3>
+        <form method="post" action="/finance/settings/save" class="form-row">
+            <div style="flex:1;">
+                <label>Цена разового занятия, ₽</label>
+                <input type="number" step="0.01" name="default_price" value="{{ settings.default_price }}">
+            </div>
+            <div style="flex:1;">
+                <label>Налоговый режим</label>
+                <select name="tax_regime">
+                    <option value="usn_income" {% if settings.tax_regime == 'usn_income' %}selected{% endif %}>УСН «Доходы»</option>
+                    <option value="usn_profit" {% if settings.tax_regime == 'usn_profit' %}selected{% endif %}>УСН «Доходы минус расходы»</option>
+                    <option value="patent" {% if settings.tax_regime == 'patent' %}selected{% endif %}>Патент</option>
+                </select>
+            </div>
+            <div style="flex:1;">
+                <label>Ставка налога, %</label>
+                <input type="number" step="0.1" name="tax_rate" value="{{ settings.tax_rate }}">
+            </div>
+            <div style="flex:1;">
+                <label>Стоимость патента, ₽</label>
+                <input type="number" step="0.01" name="tax_patent_amount" value="{{ settings.tax_patent_amount }}">
+            </div>
+            <div style="flex:1;">
+                <label>Есть сотрудники?</label>
+                <select name="has_employees">
+                    <option value="0" {% if settings.has_employees == '0' %}selected{% endif %}>Нет (ИП сам)</option>
+                    <option value="1" {% if settings.has_employees == '1' %}selected{% endif %}>Да</option>
+                </select>
+            </div>
+            <div style="flex:1;">
+                <label>Взносы за сотрудников, ₽</label>
+                <input type="number" step="0.01" name="insurance_employees" value="{{ settings.insurance_employees }}">
+            </div>
+            <div style="flex:1;">
+                <label>Взносы ИП за себя, ₽</label>
+                <input type="number" step="0.01" name="insurance_ip" value="{{ settings.insurance_ip }}">
+            </div>
+            <div style="flex:1;">
+                <label>Учтенные авансы, ₽</label>
+                <input type="number" step="0.01" name="tax_advance_paid" value="{{ settings.tax_advance_paid }}">
+            </div>
+            <div style="flex:1;">
+                <label>Ручной налог (перебьет авто), ₽</label>
+                <input type="text" name="tax_manual_override" value="{{ settings.tax_manual_override }}" placeholder="пусто = авто">
+            </div>
+            <div>
+                <button type="submit" class="btn btn-green">Сохранить</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="panel">
+        <h3>📅 План на месяц ({{ plan_month }})</h3>
+        <form method="post" action="/finance/plan/save" class="form-row">
+            <input type="hidden" name="month" value="{{ plan_month }}">
+            <div style="flex:1;">
+                <label>Планируемая выручка, ₽</label>
+                <input type="number" step="0.01" name="planned_revenue" value="{{ plan.planned_revenue if plan else 0 }}">
+            </div>
+            <div style="flex:1;">
+                <label>Планируемая чистая прибыль, ₽</label>
+                <input type="number" step="0.01" name="planned_profit" value="{{ plan.planned_profit if plan else 0 }}">
+            </div>
+            <div style="flex:1;">
+                <label>Планируемых занятий</label>
+                <input type="number" name="planned_classes" value="{{ plan.planned_classes if plan else 0 }}">
+            </div>
+            <div>
+                <button type="submit" class="btn btn-green">Сохранить план</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+const monthlyData = {{ monthly_json | safe }};
+const monthlyCtx = document.getElementById('monthlyChart');
+if (monthlyCtx && monthlyData) {
+    new Chart(monthlyCtx, {
+        type: 'bar',
+        data: {
+            labels: monthlyData.labels,
+            datasets: [
+                { label: 'Выручка', data: monthlyData.revenue, backgroundColor: 'rgba(52,152,219,0.7)' },
+                { label: 'Расходы', data: monthlyData.expenses, backgroundColor: 'rgba(230,126,34,0.7)' },
+                { label: 'Прибыль', data: monthlyData.profit, backgroundColor: 'rgba(39,174,96,0.7)' },
+                { label: 'План выручки', data: monthlyData.planned_revenue, type: 'line', borderColor: '#8e44ad', fill: false }
+            ]
+        },
+        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+    });
+}
+
+const catData = {{ category_json | safe }};
+const catCtx = document.getElementById('categoryChart');
+if (catCtx && catData) {
+    new Chart(catCtx, {
+        type: 'doughnut',
+        data: {
+            labels: catData.labels,
+            datasets: [{ data: catData.values, backgroundColor: ['#3498db','#e74c3c','#f1c40f','#2ecc71','#9b59b6','#e67e22','#1abc9c','#34495e'] }]
+        },
+        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+    });
+}
+</script>
+{% endblock %}
