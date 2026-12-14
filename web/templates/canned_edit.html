@@ -1,0 +1,17 @@
+{% extends "admin_base.html" %}
+
+{% block content %}
+    <h2 class="page-title">✏️ Редактировать быстрый ответ #{{ item.id }}</h2>
+
+    <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); max-width: 700px;">
+        <form method="post" action="/canned/edit/{{ item.id }}">
+            <label style="display:block; font-size: 12px; color: #7f8c8d; margin-bottom: 6px;">Текст ответа</label>
+            <textarea name="text" required rows="5"
+                      style="width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; font-family: inherit; font-size: 14px; box-sizing: border-box;">{{ item.text }}</textarea>
+            <div style="margin-top: 15px; display:flex; gap:10px;">
+                <button type="submit" style="background: #2ecc71; padding: 10px 20px; border: none; border-radius: 4px; color: white; cursor: pointer;">Сохранить</button>
+                <a href="/canned" style="padding: 10px 20px; background: #95a5a6; color: white; border-radius: 4px; text-decoration: none;">Отмена</a>
+            </div>
+        </form>
+    </div>
+{% endblock %}

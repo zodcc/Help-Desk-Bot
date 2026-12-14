@@ -267,3 +267,22 @@ async def toggle_promo(promo_id: int, db: AsyncSession = Depends(get_db)):
         promo.is_active = not promo.is_active
         await db.commit()
     return RedirectResponse(url="/promos", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@app.get("/canned/edit/{item_id}", response_class=HTMLResponse)
+async def canned_edit_page(item_id: int, request: Request, db: AsyncSession = Depends(get_db)):
+    token = request.cookies.get("access_token")
+    if not token:
+        return RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
+    item = await db.get(CannedResponse, item_id)
+    if not item:
+        return RedirectResponse(url="/canned", status_code=status.HTTP_303_SEE_OTHER)
+    return templates.TemplateResponse(request=request, name="canned_edit.html", context={"item": item})
+
+@app.post("/canned/edit/{item_id}")
+async def canned_edit_save(item_id: int, text: Annotated[str, Form()], db: AsyncSession = Depends(get_db)):
+    item = await db.get(CannedResponse, item_id)
+    if item:
+        item.text = text
+        await db.commit()
+    return RedirectResponse(url="/canned", status_code=status.HTTP_303_SEE_OTHER)

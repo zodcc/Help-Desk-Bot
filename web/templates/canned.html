@@ -23,6 +23,7 @@
                 <tr style="border-bottom: 1px solid #eee;">
                     <td style="padding: 15px;">{{ item.text }}</td>
                     <td style="padding: 15px;">
+                        <a href="/canned/edit/{{ item.id }}" style="background: #3498db; padding: 6px 12px; border: none; border-radius: 4px; color: white; cursor: pointer; text-decoration: none; display:inline-block; margin-right:6px;">✏️</a>
                         <form method="post" action="/canned/delete/{{ item.id }}" style="margin: 0;">
                             <button type="submit" style="background: #e74c3c; padding: 6px 12px; border: none; border-radius: 4px; color: white; cursor: pointer;">Удалить</button>
                         </form>
