@@ -356,7 +356,7 @@
                 <td>{{ "%.0f"|format(b.amount_paid) }} ₽</td>
                 <td>
                     <form method="post" action="/finance/booking_pay/{{ b.id }}" class="form-row" style="gap:6px;">
-                        <input type="number" step="0.01" name="amount" value="{{ default_price }}" style="width:100px; padding:4px;">
+                        <input type="number" step="0.01" name="amount" value="{{ (default_price - (b.discount_amount or 0))|round(0) }}" style="width:100px; padding:4px;">
                         <button type="submit" class="btn btn-green" style="padding:4px 8px; font-size:12px;">Оплачено</button>
                     </form>
                 </td>

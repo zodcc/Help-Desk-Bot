@@ -2,7 +2,8 @@ from datetime import date as date_type, timedelta
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
-from bot.database.models import Booking, BookingStatus, Slot
+from bot.database.models import Booking, BookingStatus, PaymentStatus, Slot
+
 
 async def get_available_dates(session: AsyncSession, days: int = 7) -> list[date_type]:
     today = date_type.today()
@@ -18,16 +19,27 @@ async def get_available_dates(session: AsyncSession, days: int = 7) -> list[date
     )
     return [row[0] for row in result.all()]
 
+
 async def get_free_slots_for_date(session: AsyncSession, d: date_type) -> list[Slot]:
     result = await session.execute(
         select(Slot)
-        .where(Slot.date == d, Slot.booked_seats < Slot.max_seats)
+        .where(
+            Slot.date == d,
+            Slot.booked_seats < Slot.max_seats
+        )
         .order_by(Slot.time)
     )
     return list(result.scalars())
 
-async def book_slot(session: AsyncSession, user_id: int, slot_id: int) -> tuple[Booking | None, str]:
-    # 1. Проверяем, не записан ли уже этот пользователь на этот слот
+
+async def book_slot(
+    session: AsyncSession,
+    user_id: int,
+    slot_id: int,
+    promo_code: str | None = None,
+    discount_amount: float = 0.0
+):
+    # Проверка дубля: пользователь уже записан на этот слот
     existing = await session.execute(
         select(Booking).where(
             Booking.user_id == user_id,
@@ -38,7 +50,7 @@ async def book_slot(session: AsyncSession, user_id: int, slot_id: int) -> tuple[
     if existing.scalar_one_or_none():
         return None, "already_booked"
 
-    # 2. Атомарно занимаем место (если есть)
+    # Атомарно занимаем место
     result = await session.execute(
         update(Slot)
         .where(Slot.id == slot_id, Slot.booked_seats < Slot.max_seats)
@@ -47,12 +59,20 @@ async def book_slot(session: AsyncSession, user_id: int, slot_id: int) -> tuple[
     if result.rowcount == 0:
         return None, "no_seats"
 
-    # 3. Создаем запись
-    booking = Booking(user_id=user_id, slot_id=slot_id, status=BookingStatus.CONFIRMED)
+    booking = Booking(
+        user_id=user_id,
+        slot_id=slot_id,
+        status=BookingStatus.CONFIRMED,
+        amount_paid=0.0,
+        payment_status=PaymentStatus.UNPAID,
+        promo_code=promo_code,
+        discount_amount=discount_amount,
+    )
     session.add(booking)
     await session.commit()
     await session.refresh(booking)
-    return booking, "success"
+    return booking, "ok"
+
 
 async def get_user_bookings(session: AsyncSession, user_id: int) -> list[Booking]:
     result = await session.execute(
@@ -62,6 +82,7 @@ async def get_user_bookings(session: AsyncSession, user_id: int) -> list[Booking
         .order_by(Booking.slot_id)
     )
     return list(result.scalars().all())
+
 
 async def cancel_client_booking(session: AsyncSession, booking_id: int, user_id: int) -> bool:
     booking = await session.get(Booking, booking_id)

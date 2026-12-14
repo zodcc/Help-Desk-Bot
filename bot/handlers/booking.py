@@ -15,6 +15,7 @@ from bot.services.booking_service import (
 from bot.services.user_service import get_or_create_user
 from bot.services.promo_service import check_promo
 from bot.states import BookingSG
+from bot.services.finance_service import get_setting
 
 router = Router()
 
@@ -145,14 +146,14 @@ async def back_to_name(call: CallbackQuery, state: FSMContext) -> None:
     await call.answer()
 
 @router.message(BookingSG.enter_phone, F.contact)
-async def enter_phone_contact(message: Message, state: FSMContext) -> None:
+async def enter_phone_contact(message: Message, state: FSMContext, session: AsyncSession) -> None:
     if message.contact.user_id != message.from_user.id:
         await message.answer("Это не ваш контакт.", reply_markup=phone_reply_kb())
         return
-    await process_phone(message, state, message.contact.phone_number)
+    await process_phone(message, state, message.contact.phone_number, session)
 
 @router.message(BookingSG.enter_phone, F.text, F.chat.type == ChatType.PRIVATE)
-async def enter_phone_text(message: Message, state: FSMContext) -> None:
+async def enter_phone_text(message: Message, state: FSMContext, session: AsyncSession) -> None:
     text = message.text.strip()
     if text == "⬅️ Назад":
         await state.set_state(BookingSG.enter_name)
@@ -162,18 +163,37 @@ async def enter_phone_text(message: Message, state: FSMContext) -> None:
     if not (10 <= len(digits) <= 15):
         await message.answer("Неверный номер:", reply_markup=phone_reply_kb())
         return
-    await process_phone(message, state, text)
+    await process_phone(message, state, text, session)
 
-async def process_phone(message: Message, state: FSMContext, phone: str) -> None:
+async def process_phone(message: Message, state: FSMContext, phone: str, session: AsyncSession) -> None:
     await state.update_data(phone=phone)
     data = await state.get_data()
     await state.set_state(BookingSG.confirm)
-    
-    promo_text = f"\n🎁 Промокод: <b>{data['promo_code']}</b>" if data.get('promo_code') else ""
-    
+
+    base_price = float(await get_setting(session, "default_price") or 1500)
+
+    promo_code = data.get("promo_code")
+    promo_discount = 0.0
+    if promo_code:
+        try:
+            promo = await check_promo(session, promo_code)
+            if promo:
+                promo_discount = float(promo.discount_percent or 0)
+        except Exception:
+            promo_discount = 0.0
+        await state.update_data(promo_discount=promo_discount)
+
+    discount_amount = round(base_price * promo_discount / 100.0, 2)
+    final_price = base_price - discount_amount
+
+    promo_text = ""
+    if promo_code:
+        promo_text = f"\n🎁 Промокод: <b>{promo_code}</b> (-{discount_amount:.0f} ₽)"
+
     await message.answer("Данные приняты!", reply_markup=ReplyKeyboardRemove())
     await message.answer(
-        f"Проверьте запись:\n\n📅 {data['slot_date']}\n👤 {data['full_name']}\n📞 {phone}{promo_text}",
+        f"Проверьте запись:\n\n📅 {data['slot_date']}\n👤 {data['full_name']}\n📞 {phone}{promo_text}\n\n"
+        f"💰 Стоимость: <b>{final_price:.0f} ₽</b>",
         reply_markup=confirm_kb()
     )
 
@@ -208,4 +228,11 @@ async def cancel_booking(call: CallbackQuery, state: FSMContext) -> None:
     await state.clear()
     await call.message.delete()
     await call.message.answer("Отменено.", reply_markup=main_menu_kb())
+    await call.answer()
+
+@router.callback_query(F.data == "mybookings:back")
+async def my_bookings_back(call: CallbackQuery, state: FSMContext) -> None:
+    await state.clear()
+    await call.message.delete()
+    await call.message.answer("Вы вернулись в главное меню.", reply_markup=main_menu_kb())
     await call.answer()

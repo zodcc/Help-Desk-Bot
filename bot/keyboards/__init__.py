@@ -55,7 +55,7 @@ def my_bookings_kb(bookings) -> InlineKeyboardMarkup:
             text=f"❌ Отменить {date_str} в {time_str}", 
             callback_data=f"client_cancel:{b.id}"
         )])
-    rows.append([InlineKeyboardButton(text="🏠 В главное меню", callback_data="booking:cancel")])
+    rows.append([InlineKeyboardButton(text="🏠 В главное меню", callback_data="mybookings:back")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 def dates_kb(dates: list[date]) -> InlineKeyboardMarkup:
